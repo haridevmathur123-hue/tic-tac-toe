@@ -1,0 +1,164 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Write app files
+        run: |
+          cat > settings.gradle <<'END_OF_FILE'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "TicTacToe"
+          include ":app"
+          END_OF_FILE
+          mkdir -p app
+          cat > app/build.gradle <<'END_OF_FILE'
+          plugins { id "com.android.application" version "8.7.3" }
+          android {
+              namespace "com.haridev.tictactoe"
+              compileSdk 35
+              defaultConfig {
+                  applicationId "com.haridev.tictactoe"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+          }
+          END_OF_FILE
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'END_OF_FILE'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="Tic Tac Toe" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          END_OF_FILE
+          mkdir -p app/src/main/java/com/haridev/tictactoe
+          cat > app/src/main/java/com/haridev/tictactoe/MainActivity.java <<'END_OF_FILE'
+          package com.haridev.tictactoe;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  WebView web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.loadUrl("file:///android_asset/index.html");
+                  setContentView(web);
+              }
+          }
+          END_OF_FILE
+          mkdir -p app/src/main/assets
+          cat > app/src/main/assets/index.html <<'END_OF_FILE'
+          <!DOCTYPE html>
+          <html>
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Tic Tac Toe</title>
+          <style>
+          /* layout: one centred column - mode switch, score, square slate board, button */
+          :root{--bg:#eef2ef;--fg:#18261f;--slate:#25473a;--chalk:#f4f6f0;--x:#ffd45c;--o:#8fd8f0;--line:#c4d0c8}
+          @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101814;--fg:#e6ede8;--slate:#1d382d;--line:#2e4439;color-scheme:dark}}
+          :root[data-theme="dark"]{--bg:#101814;--fg:#e6ede8;--slate:#1d382d;--line:#2e4439;color-scheme:dark}
+          body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+          main{max-width:400px;margin:auto;display:flex;flex-direction:column;gap:16px;text-align:center}
+          h1{margin:0;font:700 34px "Chalkboard SE","Comic Sans MS",cursive}
+          .row{display:flex;gap:8px}
+          button{font:inherit;cursor:pointer;color:inherit}
+          button:focus-visible{outline:3px solid var(--x);outline-offset:2px}
+          .pill{flex:1;min-height:44px;border:2px solid var(--line);border-radius:10px;background:none;font-weight:600}
+          .pill[aria-pressed="true"]{background:var(--slate);border-color:var(--slate);color:var(--chalk)}
+          .score{display:flex;justify-content:space-around;font-variant-numeric:tabular-nums}
+          .score b{display:block;font-size:26px}
+          #status{font-size:19px;font-weight:600;min-height:1.5em}
+          #board{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:rgba(244,246,240,.55);padding:0;border:14px solid var(--slate);border-radius:12px;aspect-ratio:1}
+          .cell{background:var(--slate);border:0;padding:0;font:700 clamp(48px,18vw,76px)/1 "Chalkboard SE","Comic Sans MS",cursive;min-width:0;min-height:0}
+          .cell.X{color:var(--x)}.cell.O{color:var(--o)}
+          .cell.win{background:#3d6b58}
+          *{box-sizing:border-box}body{margin:0}
+          </style>
+          </head>
+          <body>
+          <main>
+          <h1>Tic Tac Toe</h1>
+          <div class="row">
+          <button class="pill" id="vsC" aria-pressed="true">Computer se</button>
+          <button class="pill" id="vsF" aria-pressed="false">Dost ke saath</button>
+          </div>
+          <div class="score">
+          <div><span id="nx">Aap (X)</span><b id="sx">0</b></div>
+          <div><span>Draw</span><b id="sd">0</b></div>
+          <div><span id="no">Computer (O)</span><b id="so">0</b></div>
+          </div>
+          <div id="status" aria-live="polite"></div>
+          <div id="board"></div>
+          <button class="pill" id="again" style="flex:none">Naya game</button>
+          </main>
+          <script>
+          const W=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+          const $=id=>document.getElementById(id);
+          let b,turn,over,vsC=true,timer,score={X:0,O:0,D:0};
+          const winLine=()=>W.find(l=>b[l[0]]&&l.every(i=>b[i]===b[l[0]]));
+          const cells=[...Array(9)].map((_,i)=>{const c=document.createElement('button');c.onclick=()=>{if(!(vsC&&turn==='O'))play(i)};$('board').append(c);return c});
+          function draw(){
+            cells.forEach((c,i)=>{c.textContent=b[i];c.className='cell '+b[i];c.setAttribute('aria-label','Khana '+(i+1)+' '+(b[i]||'khali'))});
+            const l=winLine();if(l)l.forEach(i=>cells[i].classList.add('win'));
+            $('sx').textContent=score.X;$('so').textContent=score.O;$('sd').textContent=score.D;
+          }
+          function play(i){
+            if(over||b[i])return;
+            b[i]=turn;
+            if(winLine()){over=true;score[turn]++;$('status').textContent=vsC?(turn==='X'?'Aap jeet gaye!':'Computer jeet gaya'):turn+' jeet gaya!'}
+            else if(b.every(Boolean)){over=true;score.D++;$('status').textContent='Draw ho gaya'}
+            else{turn=turn==='X'?'O':'X';say();if(vsC&&turn==='O')timer=setTimeout(computer,450)}
+            draw();
+          }
+          function computer(){
+            const free=b.map((v,i)=>v?null:i).filter(i=>i!==null);
+            const find=p=>free.find(i=>{b[i]=p;const w=winLine();b[i]='';return w});
+            const pick=a=>a[Math.floor(Math.random()*a.length)];
+            let m=find('O')??find('X');
+            if(m===undefined)m=!b[4]&&Math.random()<.7?4:pick(free);
+            play(m);
+          }
+          function say(){$('status').textContent=vsC?(turn==='X'?'Aapki baari':'Computer soch raha hai...'):turn+' ki baari'}
+          function reset(){clearTimeout(timer);b=Array(9).fill('');turn='X';over=false;say();draw()}
+          function mode(c){vsC=c;$('vsC').setAttribute('aria-pressed',c);$('vsF').setAttribute('aria-pressed',!c);$('nx').textContent=c?'Aap (X)':'Player X';$('no').textContent=c?'Computer (O)':'Player O';score={X:0,O:0,D:0};reset()}
+          $('vsC').onclick=()=>mode(true);$('vsF').onclick=()=>mode(false);$('again').onclick=reset;
+          reset();
+          </script>
+          </body>
+          </html>
+          END_OF_FILE
+      - name: Build APK
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk TicTacToe.apk
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v${{ github.run_number }}" TicTacToe.apk --repo "$GITHUB_REPOSITORY" --title "Tic Tac Toe v${{ github.run_number }}"
